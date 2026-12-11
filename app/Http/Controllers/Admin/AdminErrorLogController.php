@@ -113,6 +113,7 @@ class AdminErrorLogController extends Controller
 
         if (empty($ids) && $request->has('resolve_all_unresolved')) {
             $count = ErrorLog::unresolved()->count();
+            \Illuminate\Support\Facades\Cache::forget(ErrorLog::UNRESOLVED_COUNT_CACHE_KEY);
             ErrorLog::unresolved()->update([
                 'status' => 'resolved',
                 'resolved_at' => now(),
@@ -124,6 +125,7 @@ class AdminErrorLogController extends Controller
         }
 
         if (is_array($ids) && count($ids) > 0) {
+            \Illuminate\Support\Facades\Cache::forget(ErrorLog::UNRESOLVED_COUNT_CACHE_KEY);
             ErrorLog::whereIn('id', $ids)->update([
                 'status' => 'resolved',
                 'resolved_at' => now(),
@@ -155,6 +157,7 @@ class AdminErrorLogController extends Controller
     public function clearResolved(): RedirectResponse
     {
         $deletedCount = ErrorLog::whereIn('status', ['resolved', 'ignored'])->delete();
+        \Illuminate\Support\Facades\Cache::forget(ErrorLog::UNRESOLVED_COUNT_CACHE_KEY);
 
         return back()->with('success', "Berhasil membersihkan {$deletedCount} log error yang telah selesai/diabaikan.");
     }

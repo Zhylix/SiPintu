@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class Setting extends Model
@@ -16,17 +17,85 @@ class Setting extends Model
     ];
 
     /**
+     * Kunci cache untuk seluruh pengaturan (satu query untuk semua key).
+     */
+    public const CACHE_KEY = 'settings.all';
+
+    /**
+     * Memo per-request untuk hasil pengecekan file di disk (menghindari Storage::exists berulang).
+     *
+     * @var array<string, string|null>
+     */
+    protected static array $resolvedUrlMemo = [];
+
+    protected static function booted(): void
+    {
+        // Setiap perubahan pengaturan langsung membuang cache agar nilai baru segera berlaku
+        static::saved(fn () => static::flushCache());
+        static::deleted(fn () => static::flushCache());
+    }
+
+    /**
+     * Hapus cache pengaturan.
+     */
+    public static function flushCache(): void
+    {
+        static::$resolvedUrlMemo = [];
+
+        try {
+            Cache::forget(static::CACHE_KEY);
+        } catch (\Throwable $e) {
+            // abaikan: cache tidak tersedia
+        }
+    }
+
+    /**
+     * Ambil seluruh pengaturan sebagai array key => value (di-cache).
+     *
+     * @return array<string, mixed>
+     */
+    protected static function allCached(): array
+    {
+        return Cache::remember(static::CACHE_KEY, 3600, function () {
+            return static::query()->pluck('value', 'key')->all();
+        });
+    }
+
+    /**
      * Get a setting value by key.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
         try {
-            $setting = static::where('key', $key)->first();
+            $all = static::allCached();
+            $value = $all[$key] ?? null;
 
-            return $setting && ! is_null($setting->value) ? $setting->value : $default;
+            return ! is_null($value) ? $value : $default;
         } catch (\Throwable $e) {
             return $default;
         }
+    }
+
+    /**
+     * Terjemahkan path setting menjadi URL publik; hasil pengecekan disk di-memo per request.
+     */
+    protected static function resolvePublicUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, 'data:')) {
+            return $path;
+        }
+
+        if (! array_key_exists($path, static::$resolvedUrlMemo)) {
+            static::$resolvedUrlMemo[$path] = Storage::disk('public')->exists($path)
+                ? '/storage/'.ltrim($path, '/')
+                : null;
+        }
+
+        return static::$resolvedUrlMemo[$path];
     }
 
     /**
@@ -45,19 +114,7 @@ class Setting extends Model
      */
     public static function getLogoUrl(): string
     {
-        $path = static::get('site_logo');
-
-        if ($path) {
-            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, 'data:')) {
-                return $path;
-            }
-
-            if (Storage::disk('public')->exists($path)) {
-                return '/storage/'.ltrim($path, '/');
-            }
-        }
-
-        return '/images/logo-smkn1bangsri.png';
+        return static::resolvePublicUrl(static::get('site_logo')) ?? '/images/logo-smkn1bangsri.png';
     }
 
     /**
@@ -66,19 +123,7 @@ class Setting extends Model
      */
     public static function getLoginBgUrl(): string
     {
-        $path = static::get('login_background');
-
-        if ($path) {
-            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, 'data:')) {
-                return $path;
-            }
-
-            if (Storage::disk('public')->exists($path)) {
-                return '/storage/'.ltrim($path, '/');
-            }
-        }
-
-        return '/images/logo-smkn1bangsri.png';
+        return static::resolvePublicUrl(static::get('login_background')) ?? '/images/logo-smkn1bangsri.png';
     }
 
     /**
@@ -88,19 +133,7 @@ class Setting extends Model
      */
     public static function getIconUrl(): string
     {
-        $path = static::get('site_icon');
-
-        if ($path) {
-            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, 'data:')) {
-                return $path;
-            }
-
-            if (Storage::disk('public')->exists($path)) {
-                return '/storage/'.ltrim($path, '/');
-            }
-        }
-
-        return static::getLogoUrl();
+        return static::resolvePublicUrl(static::get('site_icon')) ?? static::getLogoUrl();
     }
 
     /**
@@ -110,7 +143,7 @@ class Setting extends Model
     {
         $customIcon = static::get('site_icon');
 
-        return empty($customIcon) || ! Storage::disk('public')->exists($customIcon);
+        return empty($customIcon) || static::resolvePublicUrl($customIcon) === null;
     }
 
     /**

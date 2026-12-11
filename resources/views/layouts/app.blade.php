@@ -124,7 +124,7 @@
                     <div class="pt-3 px-3 pb-1.5 text-[10px] font-extrabold text-emerald-900 uppercase tracking-wider">Integrasi & Keamanan</div>
 
                     @php
-                        $unresolvedErrorCount = \App\Models\ErrorLog::unresolved()->count();
+                        $unresolvedErrorCount = \App\Models\ErrorLog::unresolvedCount();
                     @endphp
                     <a href="{{ route('admin.error-logs.index') }}" class="flex items-center justify-between px-3 py-2 text-xs font-bold rounded-xl transition-all {{ request()->routeIs('admin.error-logs.*') ? 'bg-rose-700 text-white shadow-md shadow-rose-700/20' : 'text-slate-700 hover:text-rose-800 hover:bg-rose-50' }}">
                         <div class="flex items-center">

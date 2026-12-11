@@ -38,11 +38,22 @@ class AdminMonitoringController extends Controller
         }
 
         // 3. Redis Cache Status
-        try {
-            $redisPing = Redis::ping();
-            $redisStatus = $redisPing ? 'Connected' : 'Unavailable';
-        } catch (\Throwable $e) {
-            $redisStatus = 'Offline / Driver missing';
+        // Hanya ping Redis bila memang dipakai (cache/session/queue); menghindari timeout koneksi yang menahan halaman
+        $usesRedis = in_array('redis', [
+            config('cache.default'),
+            config('session.driver'),
+            config('queue.default'),
+        ], true);
+
+        if (! $usesRedis) {
+            $redisStatus = 'Tidak digunakan';
+        } else {
+            try {
+                $redisPing = Redis::ping();
+                $redisStatus = $redisPing ? 'Connected' : 'Unavailable';
+            } catch (\Throwable $e) {
+                $redisStatus = 'Offline / Driver missing';
+            }
         }
 
         // 4. Applications Status Matrix

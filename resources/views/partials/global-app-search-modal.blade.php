@@ -1,7 +1,7 @@
 @php
     $modalApps = $accessibleApps ?? collect();
     $modalFavoriteIds = $favoriteAppIds ?? [];
-    $dbCategories = \App\Models\ApplicationCategory::where('is_active', true)->orderBy('display_order')->get();
+    $dbCategories = \App\Models\ApplicationCategory::activeOrdered();
     $modalCategories = $dbCategories->concat($modalApps->pluck('category')->filter())->unique('id')->values();
 
     $getModalAppVisuals = function ($app) {

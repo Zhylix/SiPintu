@@ -19,15 +19,25 @@ class AdminDashboardController extends Controller
         $user = Auth::user();
 
         $stats = Cache::remember('admin_dashboard_stats', 30, function () {
+            // Satu query GROUP BY menggantikan 6 query count terpisah ke tabel users
+            $roleCounts = User::query()
+                ->selectRaw('role, COUNT(*) as total')
+                ->groupBy('role')
+                ->pluck('total', 'role');
+
+            $appCounts = Application::query()
+                ->selectRaw('COUNT(*) as total, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as active_total', ['active'])
+                ->first();
+
             return [
-                'total_users' => User::count(),
-                'students_count' => User::where('role', 'student')->count(),
-                'alumni_count' => User::where('role', 'alumni')->count(),
-                'teachers_count' => User::where('role', 'teacher')->count(),
-                'dudi_count' => User::where('role', 'dudi')->count(),
-                'admin_count' => User::where('role', 'admin')->count(),
-                'applications_count' => Application::count(),
-                'active_apps_count' => Application::where('status', 'active')->count(),
+                'total_users' => (int) $roleCounts->sum(),
+                'students_count' => (int) ($roleCounts['student'] ?? 0),
+                'alumni_count' => (int) ($roleCounts['alumni'] ?? 0),
+                'teachers_count' => (int) ($roleCounts['teacher'] ?? 0),
+                'dudi_count' => (int) ($roleCounts['dudi'] ?? 0),
+                'admin_count' => (int) ($roleCounts['admin'] ?? 0),
+                'applications_count' => (int) ($appCounts->total ?? 0),
+                'active_apps_count' => (int) ($appCounts->active_total ?? 0),
                 'sso_tokens_count' => OAuthAccessToken::where('revoked', false)->count(),
             ];
         });
@@ -55,7 +65,7 @@ class AdminDashboardController extends Controller
         $favoriteAppIds = $user ? $user->favoriteApplications()->pluck('applications.id')->toArray() : [];
         $favoriteApps = $applications->whereIn('id', $favoriteAppIds);
 
-        $unresolvedErrorsCount = ErrorLog::unresolved()->count();
+        $unresolvedErrorsCount = ErrorLog::unresolvedCount();
         $recentErrorLogs = ErrorLog::with('user')->latest('last_seen_at')->take(5)->get();
 
         return view('admin.dashboard', compact(

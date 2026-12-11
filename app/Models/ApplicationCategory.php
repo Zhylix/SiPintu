@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class ApplicationCategory extends Model
@@ -29,11 +30,32 @@ class ApplicationCategory extends Model
     {
         parent::boot();
 
+        // Daftar kategori aktif di-cache; buang cache setiap ada perubahan
+        static::saved(fn () => static::flushActiveCache());
+        static::deleted(fn () => static::flushActiveCache());
+
         static::creating(function ($category) {
             if (empty($category->slug)) {
                 $category->slug = Str::slug($category->name);
             }
         });
+    }
+
+    public const ACTIVE_CACHE_KEY = 'application_categories.active';
+
+    /**
+     * Kategori aktif terurut berdasarkan display_order (di-cache agar tidak query di setiap halaman).
+     */
+    public static function activeOrdered(): \Illuminate\Database\Eloquent\Collection
+    {
+        return Cache::remember(static::ACTIVE_CACHE_KEY, 600, function () {
+            return static::where('is_active', true)->orderBy('display_order')->get();
+        });
+    }
+
+    public static function flushActiveCache(): void
+    {
+        Cache::forget(static::ACTIVE_CACHE_KEY);
     }
 
     public function applications(): HasMany

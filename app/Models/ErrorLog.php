@@ -57,6 +57,25 @@ class ErrorLog extends Model
         return $this->belongsTo(User::class, 'resolved_by');
     }
 
+    public const UNRESOLVED_COUNT_CACHE_KEY = 'error_logs.unresolved_count';
+
+    /**
+     * Jumlah error belum terselesaikan untuk badge navigasi (di-cache 60 detik, di-flush saat ada perubahan).
+     */
+    public static function unresolvedCount(): int
+    {
+        return (int) \Illuminate\Support\Facades\Cache::remember(static::UNRESOLVED_COUNT_CACHE_KEY, 60, function () {
+            return static::unresolved()->count();
+        });
+    }
+
+    protected static function booted(): void
+    {
+        $flush = fn () => \Illuminate\Support\Facades\Cache::forget(static::UNRESOLVED_COUNT_CACHE_KEY);
+        static::saved($flush);
+        static::deleted($flush);
+    }
+
     public function scopeUnresolved(Builder $query): Builder
     {
         return $query->where('status', 'unresolved');

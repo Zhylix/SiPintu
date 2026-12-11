@@ -50,7 +50,7 @@ class AdminApplicationController extends Controller
     public function create()
     {
         $roles = Role::all();
-        $categories = ApplicationCategory::where('is_active', true)->orderBy('display_order')->get();
+        $categories = ApplicationCategory::activeOrdered();
         $generatedClientId = 'app_'.Str::lower(Str::random(12));
         $generatedSecret = 'sec_'.Str::random(32);
 
@@ -133,7 +133,7 @@ class AdminApplicationController extends Controller
     public function edit(Application $application)
     {
         $roles = Role::all();
-        $categories = ApplicationCategory::where('is_active', true)->orderBy('display_order')->get();
+        $categories = ApplicationCategory::activeOrdered();
 
         return view('admin.applications.edit', compact('application', 'roles', 'categories'));
     }

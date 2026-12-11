@@ -69,7 +69,7 @@
         $res['initials'] = $initials ?: 'AP';
         return $res;
     };
-    $dbCategories = \App\Models\ApplicationCategory::where('is_active', true)->orderBy('display_order')->get();
+    $dbCategories = \App\Models\ApplicationCategory::activeOrdered();
     $appCategories = $dbCategories->concat($applications->pluck('category')->filter())->unique('id')->values();
 
     $categoryOptions = collect([

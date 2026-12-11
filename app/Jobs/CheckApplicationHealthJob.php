@@ -26,13 +26,27 @@ class CheckApplicationHealthJob implements ShouldQueue
             ->where('health_check_url', '!=', '')
             ->get();
 
+        if ($applications->isEmpty()) {
+            return;
+        }
+
+        // Kirim seluruh request health check secara paralel: total waktu = aplikasi terlambat,
+        // bukan jumlah seluruh timeout (sebelumnya berurutan, 5 detik x jumlah aplikasi yang mati).
+        $responses = Http::pool(function ($pool) use ($applications) {
+            foreach ($applications as $app) {
+                $pool->as((string) $app->id)->timeout(5)->connectTimeout(3)->get($app->health_check_url);
+            }
+        });
+
         foreach ($applications as $app) {
-            try {
-                $response = Http::timeout(5)->get($app->health_check_url);
+            $response = $responses[(string) $app->id] ?? null;
+
+            if ($response instanceof \Illuminate\Http\Client\Response) {
                 $status = $response->successful() ? 'online' : 'warning';
-            } catch (\Throwable $e) {
+            } else {
                 $status = 'offline';
-                Log::warning("Health check failed for application {$app->name}: ".$e->getMessage());
+                $reason = $response instanceof \Throwable ? $response->getMessage() : 'no response';
+                Log::warning("Health check failed for application {$app->name}: ".$reason);
             }
 
             $app->update([
