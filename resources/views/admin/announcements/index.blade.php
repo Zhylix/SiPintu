@@ -69,7 +69,7 @@
             this.fetchStatus();
             setInterval(() => this.fetchStatus(), 3000);
         }
-    }" x-init="init()" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0 max-w-full">
+    }" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0 max-w-full">
         <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div class="flex items-center space-x-3">
                 <div class="w-10 h-10 rounded-full bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-700 shrink-0">

@@ -12,6 +12,11 @@ class UserApplicationFavoriteController extends Controller
     {
         $user = Auth::user();
 
+        // Hanya aplikasi aktif yang boleh diakses pengguna yang dapat difavoritkan
+        if ($application->status !== 'active' || ! $user->canAccessApplication($application)) {
+            abort(403, 'Anda tidak memiliki akses ke aplikasi ini.');
+        }
+
         if ($user->hasFavorited($application)) {
             $user->favoriteApplications()->detach($application->id);
             $isFavorited = false;
@@ -31,11 +36,11 @@ class UserApplicationFavoriteController extends Controller
                     'id' => $application->id,
                     'name' => $application->name,
                     'description' => $application->description ?? 'Aplikasi terintegrasi dengan Gateway SiPintu.',
-                    'category_name' => 'Umum',
+                    'category_name' => $application->category?->name ?? 'Umum',
                     'favorite_toggle_url' => route('applications.favorite.toggle', $application),
                     'authorize_url' => route('oauth.authorize', [
                         'client_id' => $application->client_id,
-                        'redirect_uri' => $application->redirect_uri,
+                        'redirect_uri' => trim(explode(',', (string) $application->redirect_uri)[0]),
                         'response_type' => 'code',
                         'scope' => 'openid profile email',
                     ]),

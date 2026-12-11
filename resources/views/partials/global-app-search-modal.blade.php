@@ -177,7 +177,7 @@
         const list = this.filteredApps;
         if (list.length > 0 && list[this.selectedIndex]) {
             window.open(list[this.selectedIndex].launch_url, '_blank', 'noopener,noreferrer');
-            this.open = false;
+            this.close();
         }
     },
     scrollToSelected() {

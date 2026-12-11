@@ -22,6 +22,15 @@ class RoleMiddleware
 
         $user = Auth::user();
 
+        // Pengguna yang dinonaktifkan/ditangguhkan tidak boleh melanjutkan sesi yang sudah berjalan
+        if (in_array($user->status, ['inactive', 'suspended'], true)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->with('error', 'Akun Anda sedang dinonaktifkan atau ditangguhkan. Hubungi administrator.');
+        }
+
         // Normalize aliases: siswa -> student, guru -> teacher
         $normalizedRoles = array_map(function ($r) {
             return match ($r) {

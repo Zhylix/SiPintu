@@ -96,7 +96,7 @@ class WhatsAppService
                     'x-api-key' => $this->apiKey,
                     'Accept' => 'application/json',
                     'Content-Type' => 'application/json',
-                ])->timeout(15)->post("{$this->botUrl}/session/{$targetSession}/send-message", [
+                ])->timeout(15)->post("{$this->botUrl}/session/".rawurlencode($targetSession)."/send-message", [
                     'phone' => $formattedPhone,
                     'message' => $message,
                 ]);
@@ -271,7 +271,7 @@ class WhatsAppService
     public function getBotStatus(): array
     {
         try {
-            $response = Http::timeout(5)->get("{$this->botUrl}/status");
+            $response = Http::withHeaders(['x-api-key' => $this->apiKey])->timeout(5)->get("{$this->botUrl}/status");
 
             if ($response->successful()) {
                 return [
@@ -368,7 +368,7 @@ class WhatsAppService
     {
         try {
             $session = trim($sessionId);
-            $response = Http::timeout(5)->get("{$this->botUrl}/session/{$session}/status");
+            $response = Http::withHeaders(['x-api-key' => $this->apiKey])->timeout(5)->get("{$this->botUrl}/session/".rawurlencode($session)."/status");
 
             if ($response->successful()) {
                 return [
@@ -399,7 +399,7 @@ class WhatsAppService
             $response = Http::withHeaders([
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->post("{$this->botUrl}/session/{$session}/start");
+            ])->timeout(10)->post("{$this->botUrl}/session/".rawurlencode($session)."/start");
 
             if ($response->successful()) {
                 return [
@@ -430,7 +430,7 @@ class WhatsAppService
             $response = Http::withHeaders([
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->post("{$this->botUrl}/session/{$session}/disconnect");
+            ])->timeout(10)->post("{$this->botUrl}/session/".rawurlencode($session)."/disconnect");
 
             if ($response->successful()) {
                 return [
@@ -444,7 +444,7 @@ class WhatsAppService
             $fallback = Http::withHeaders([
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->post("{$this->botUrl}/session/{$session}/logout");
+            ])->timeout(10)->post("{$this->botUrl}/session/".rawurlencode($session)."/logout");
 
             if ($fallback->successful()) {
                 return [
@@ -476,7 +476,7 @@ class WhatsAppService
             $response = Http::withHeaders([
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->post("{$this->botUrl}/session/{$session}/logout");
+            ])->timeout(10)->post("{$this->botUrl}/session/".rawurlencode($session)."/logout");
 
             if ($response->successful()) {
                 return [
@@ -514,7 +514,7 @@ class WhatsAppService
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-            ])->timeout(10)->post("{$this->botUrl}/session/{$session}/toggle-power", $payload);
+            ])->timeout(10)->post("{$this->botUrl}/session/".rawurlencode($session)."/toggle-power", $payload);
 
             if ($response->successful()) {
                 return [
@@ -545,7 +545,7 @@ class WhatsAppService
             $response = Http::withHeaders([
                 'x-api-key' => $this->apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->delete("{$this->botUrl}/session/{$session}");
+            ])->timeout(10)->delete("{$this->botUrl}/session/".rawurlencode($session)."");
 
             if ($response->successful()) {
                 return [

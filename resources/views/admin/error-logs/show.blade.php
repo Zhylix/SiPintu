@@ -78,7 +78,7 @@
             </div>
             
             <button type="button" 
-                    @click="navigator.clipboard.writeText('{{ addslashes($errorLog->message) }}'); copySuccess = true; setTimeout(() => copySuccess = false, 2000)"
+                    @click="navigator.clipboard.writeText(@js((string) $errorLog->message)); copySuccess = true; setTimeout(() => copySuccess = false, 2000)"
                     class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors text-xs font-bold flex items-center gap-1 shrink-0" title="Salin Pesan Error">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                 <span x-show="!copySuccess">Salin</span>
@@ -234,7 +234,7 @@
                 Stack Trace Lengkap
             </h4>
             <button type="button" 
-                    @click="navigator.clipboard.writeText(`{{ addslashes($errorLog->trace) }}`); copiedTrace = true; setTimeout(() => copiedTrace = false, 2500)"
+                    @click="navigator.clipboard.writeText(@js((string) $errorLog->trace)); copiedTrace = true; setTimeout(() => copiedTrace = false, 2500)"
                     class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
                 <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                 <span x-show="!copiedTrace">Salin Trace</span>

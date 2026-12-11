@@ -99,7 +99,7 @@ class DeployCheckCommand extends Command
             'storage/framework/sessions',
             'storage/framework/views',
             'storage/logs',
-            'storage/backups',
+            'storage/app/backups',
             'bootstrap/cache',
         ];
 

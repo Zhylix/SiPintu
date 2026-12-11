@@ -41,25 +41,28 @@ Route::prefix('v1')->group(function () {
 */
 
 Route::prefix('v1')->middleware('oauth.bearer')->group(function () {
-    Route::get('/gateway/status', [ApiIdentityController::class, 'gatewayStatus'])->name('api.v1.gateway.status');
-
     Route::get('/user', [ApiIdentityController::class, 'user'])->name('api.v1.user');
     Route::get('/user/profile', [ApiIdentityController::class, 'profile'])->name('api.v1.user.profile');
     Route::get('/user/roles', [ApiIdentityController::class, 'roles'])->name('api.v1.user.roles');
     Route::match(['get', 'post'], '/user/password-sync', [ApiIdentityController::class, 'passwordSync'])->name('api.v1.user.password_sync');
 
-    // Gateway Proxy API for SIJUNA Data Access
-    Route::get('/sijuna/students', [ApiIdentityController::class, 'students'])->name('api.v1.sijuna.students');
-    Route::get('/sijuna/students/{externalId}', [ApiIdentityController::class, 'studentDetail'])->name('api.v1.sijuna.student_detail');
-    Route::get('/sijuna/teachers', [ApiIdentityController::class, 'teachers'])->name('api.v1.sijuna.teachers');
-    Route::get('/sijuna/teachers/{externalId}', [ApiIdentityController::class, 'teacherDetail'])->name('api.v1.sijuna.teacher_detail');
-    Route::get('/sijuna/alumni', [ApiIdentityController::class, 'alumniProxy'])->name('api.v1.sijuna.alumni');
-    Route::get('/sijuna/alumni/{externalId}', [ApiIdentityController::class, 'alumniDetailProxy'])->name('api.v1.sijuna.alumni_detail');
-    Route::get('/sijuna/dudi', [ApiIdentityController::class, 'dudis'])->name('api.v1.sijuna.dudi');
-    Route::get('/sijuna/dudi/{identifier}', [ApiIdentityController::class, 'dudiDetail'])->name('api.v1.sijuna.dudi_detail');
-    Route::get('/dudi', [ApiIdentityController::class, 'dudis'])->name('api.v1.dudi');
-    Route::get('/dudi/{identifier}', [ApiIdentityController::class, 'dudiDetail'])->name('api.v1.dudi_detail');
-    // Multi-Session WhatsApp Gateway for Downstream Applications
-    Route::post('/whatsapp/send', [WhatsAppGatewayController::class, 'send'])->middleware('throttle:120,1')->name('api.v1.whatsapp.send');
-    Route::get('/whatsapp/status', [WhatsAppGatewayController::class, 'status'])->name('api.v1.whatsapp.status');
+    // Endpoint server-to-server: hanya untuk X-Client-ID/X-Client-Secret (bukan Bearer token user biasa)
+    Route::middleware('oauth.client')->group(function () {
+        Route::get('/gateway/status', [ApiIdentityController::class, 'gatewayStatus'])->name('api.v1.gateway.status');
+
+        // Gateway Proxy API for SIJUNA Data Access
+        Route::get('/sijuna/students', [ApiIdentityController::class, 'students'])->name('api.v1.sijuna.students');
+        Route::get('/sijuna/students/{externalId}', [ApiIdentityController::class, 'studentDetail'])->name('api.v1.sijuna.student_detail');
+        Route::get('/sijuna/teachers', [ApiIdentityController::class, 'teachers'])->name('api.v1.sijuna.teachers');
+        Route::get('/sijuna/teachers/{externalId}', [ApiIdentityController::class, 'teacherDetail'])->name('api.v1.sijuna.teacher_detail');
+        Route::get('/sijuna/alumni', [ApiIdentityController::class, 'alumniProxy'])->name('api.v1.sijuna.alumni');
+        Route::get('/sijuna/alumni/{externalId}', [ApiIdentityController::class, 'alumniDetailProxy'])->name('api.v1.sijuna.alumni_detail');
+        Route::get('/sijuna/dudi', [ApiIdentityController::class, 'dudis'])->name('api.v1.sijuna.dudi');
+        Route::get('/sijuna/dudi/{identifier}', [ApiIdentityController::class, 'dudiDetail'])->name('api.v1.sijuna.dudi_detail');
+        Route::get('/dudi', [ApiIdentityController::class, 'dudis'])->name('api.v1.dudi');
+        Route::get('/dudi/{identifier}', [ApiIdentityController::class, 'dudiDetail'])->name('api.v1.dudi_detail');
+        // Multi-Session WhatsApp Gateway for Downstream Applications
+        Route::post('/whatsapp/send', [WhatsAppGatewayController::class, 'send'])->middleware('throttle:120,1')->name('api.v1.whatsapp.send');
+        Route::get('/whatsapp/status', [WhatsAppGatewayController::class, 'status'])->name('api.v1.whatsapp.status');
+    });
 });

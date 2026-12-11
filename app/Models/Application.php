@@ -31,6 +31,8 @@ class Application extends Model
         'health_check_url',
         'last_health_status',
         'last_health_check_at',
+        'last_health_latency_ms',
+        'last_health_message',
         'last_connected_at',
         'last_connected_ip',
         'connection_status',

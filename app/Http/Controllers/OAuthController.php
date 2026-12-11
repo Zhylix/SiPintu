@@ -189,6 +189,10 @@ class OAuthController extends Controller
             return response()->json(['error' => 'invalid_client', 'error_description' => 'Client secret verification failed.'], 401);
         }
 
+        if ($application->status !== 'active') {
+            return response()->json(['error' => 'invalid_client', 'error_description' => 'Aplikasi sedang dinonaktifkan.'], 401);
+        }
+
         if ($grantType === 'authorization_code') {
             $codeStr = $request->input('code');
             $authCode = OAuthAuthCode::with('user')
@@ -249,8 +253,14 @@ class OAuthController extends Controller
                 }
             }
 
-            // Revoke authorization code immediately (single-use)
-            $authCode->update(['revoked' => true]);
+            // Revoke authorization code immediately (single-use, atomic untuk mencegah race condition)
+            $codeRevoked = OAuthAuthCode::where('id', $authCode->id)
+                ->where('revoked', false)
+                ->update(['revoked' => true]);
+
+            if ($codeRevoked === 0) {
+                return response()->json(['error' => 'invalid_grant', 'error_description' => 'Authorization code is invalid, expired, or revoked.'], 400);
+            }
 
             $user = $authCode->user;
 
@@ -321,17 +331,26 @@ class OAuthController extends Controller
                 ->where('expires_at', '>', now())
                 ->first();
 
-            if (! $refreshToken || ! $refreshToken->accessToken) {
+            // Refresh token harus terikat pada client yang sama dengan yang menerbitkannya
+            if (! $refreshToken || ! $refreshToken->accessToken
+                || (int) $refreshToken->accessToken->application_id !== (int) $application->id) {
                 return response()->json(['error' => 'invalid_grant', 'error_description' => 'Refresh token is invalid or expired.'], 400);
             }
 
-            // Revoke old refresh token & access token
-            $refreshToken->update(['revoked' => true]);
+            // Revoke secara atomik agar refresh token hanya bisa dipakai sekali (anti race condition)
+            $revokedNow = OAuthRefreshToken::where('id', $refreshToken->id)
+                ->where('revoked', false)
+                ->update(['revoked' => true]);
+
+            if ($revokedNow === 0) {
+                return response()->json(['error' => 'invalid_grant', 'error_description' => 'Refresh token is invalid or expired.'], 400);
+            }
+
             $refreshToken->accessToken->update(['revoked' => true]);
 
             $user = $refreshToken->accessToken->user;
 
-            if ($user->status !== 'active') {
+            if (! $user || $user->status !== 'active' || ! $user->canAccessApplication($application)) {
                 return response()->json([
                     'error' => 'invalid_grant',
                     'error_description' => 'Akun pengguna sedang dinonaktifkan atau ditangguhkan.',
@@ -369,7 +388,7 @@ class OAuthController extends Controller
                 'refresh_token' => $newRefreshTokenStr,
                 'id_token' => $idToken,
                 'scope' => $refreshToken->accessToken->scopes,
-            ], app(PasswordSyncService::class)->getPasswordPayload($user)));
+            ], app(PasswordSyncService::class)->getPasswordPayload($user, $application)));
         }
 
         if ($grantType === 'password') {
@@ -401,7 +420,8 @@ class OAuthController extends Controller
                 ->first();
 
             if (! $user && ! str_contains($identity, '@')) {
-                $user = User::where('email', 'like', $identity.'@%')->first();
+                $escapedIdentity = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $identity);
+                $user = User::where('email', 'like', $escapedIdentity.'@%')->first();
             }
 
             if (! $user || ! Hash::check($rawPassword, $user->password)) {
@@ -427,6 +447,13 @@ class OAuthController extends Controller
                 return response()->json([
                     'error' => 'invalid_grant',
                     'error_description' => 'Akun pengguna sedang dinonaktifkan atau ditangguhkan.',
+                ], 403);
+            }
+
+            if (! $user->canAccessApplication($application)) {
+                return response()->json([
+                    'error' => 'access_denied',
+                    'error_description' => 'Pengguna tidak memiliki hak akses ke aplikasi ini.',
                 ], 403);
             }
 
@@ -461,7 +488,7 @@ class OAuthController extends Controller
                 'refresh_token' => $refreshTokenStr,
                 'id_token' => $idToken,
                 'scope' => 'openid profile email',
-            ], app(PasswordSyncService::class)->getPasswordPayload($user)));
+            ], app(PasswordSyncService::class)->getPasswordPayload($user, $application)));
         }
 
         return response()->json(['error' => 'unsupported_grant_type', 'error_description' => 'Grant type not supported.'], 400);

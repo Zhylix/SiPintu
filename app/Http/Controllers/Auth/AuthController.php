@@ -108,7 +108,8 @@ class AuthController extends Controller
 
         // 1.1 Support login via NIS number when user record stores full email (e.g. 4439 -> 4439@...)
         if (! $user && ! str_contains($identity, '@') && in_array($accountType, ['siswa', 'admin'])) {
-            $user = User::where('email', 'like', $identity.'@%')
+            $escapedIdentity = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $identity);
+            $user = User::where('email', 'like', $escapedIdentity.'@%')
                 ->whereIn('role', ['student', 'siswa', 'alumni'])
                 ->first();
         }
@@ -137,8 +138,10 @@ class AuthController extends Controller
         if (! $user && in_array(strtolower($identity), $allowedAdminIdentities)) {
             $user = User::where('role', 'admin')->first();
 
-            // Auto-provision default admin from .env configuration if database was refreshed or empty
-            if (! $user) {
+            // Auto-provision default admin dari konfigurasi .env hanya jika password admin diset secara eksplisit
+            // dan bukan nilai default yang lemah ('password'), agar tidak ada akun admin dengan password tebakan.
+            $configuredAdminPassword = (string) config('auth.admin.password', '');
+            if (! $user && $configuredAdminPassword !== '' && $configuredAdminPassword !== 'password') {
                 $adminConfig = config('auth.admin', []);
 
                 $adminRole = Role::firstOrCreate(
@@ -150,7 +153,7 @@ class AuthController extends Controller
                     'name' => $adminConfig['name'] ?? 'Administrator SiPintu',
                     'username' => $adminConfig['username'] ?? 'admin',
                     'email' => $adminConfig['email'] ?? 'admin@smkn1bangsri.sch.id',
-                    'password' => Hash::make($adminConfig['password'] ?? 'password'),
+                    'password' => Hash::make($configuredAdminPassword),
                     'role' => 'admin',
                     'status' => 'active',
                 ]);
@@ -807,7 +810,8 @@ class AuthController extends Controller
 
         // Support NIS lookup by prefix
         if (! $user && ! str_contains($identity, '@')) {
-            $user = User::where('email', 'like', $identity.'@%')->first();
+            $escapedIdentity = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $identity);
+            $user = User::where('email', 'like', $escapedIdentity.'@%')->first();
         }
 
         if (! $user) {

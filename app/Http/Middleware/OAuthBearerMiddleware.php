@@ -24,6 +24,13 @@ class OAuthBearerMiddleware
                 ->first();
 
             if ($accessToken && $accessToken->user) {
+                if ($accessToken->application && $accessToken->application->status !== 'active') {
+                    return response()->json([
+                        'error' => 'application_inactive',
+                        'message' => 'Aplikasi yang menerbitkan token ini sedang dinonaktifkan.',
+                    ], 403);
+                }
+
                 if ($accessToken->user->status !== 'active') {
                     return response()->json([
                         'error' => 'account_inactive',
@@ -64,6 +71,7 @@ class OAuthBearerMiddleware
 
                 if ($secretValid) {
                     $request->attributes->set('oauth_application', $application);
+                    $request->attributes->set('oauth_client_auth', true);
                     $application->recordApiConnection($request->ip());
 
                     return $next($request);

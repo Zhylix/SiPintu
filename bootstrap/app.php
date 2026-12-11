@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => AdminMiddleware::class,
             'role' => RoleMiddleware::class,
             'oauth.bearer' => OAuthBearerMiddleware::class,
+            'oauth.client' => \App\Http\Middleware\RequireClientCredentials::class,
             'check.blocked.ip' => CheckBlockedIp::class,
         ]);
     })

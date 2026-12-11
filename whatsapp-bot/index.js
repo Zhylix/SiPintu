@@ -26,7 +26,11 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.WA_BOT_PORT || process.env.PORT || 3789;
-const API_KEY = process.env.WA_BOT_API_KEY || process.env.API_KEY || 'sipintu_wa_secret_key_2026';
+const API_KEY = process.env.WA_BOT_API_KEY || process.env.API_KEY;
+if (!API_KEY) {
+    console.error('[WhatsApp Bot] FATAL: WA_BOT_API_KEY / API_KEY belum diset di .env. Bot tidak akan dijalankan tanpa API key.');
+    process.exit(1);
+}
 const BASE_AUTH_DIR = path.join(__dirname, 'auth_info_baileys');
 const SESSIONS_DIR = path.join(BASE_AUTH_DIR, 'sessions');
 
@@ -64,7 +68,8 @@ function migrateLegacyAuth() {
 }
 migrateLegacyAuth();
 
-app.use(cors());
+// Bot hanya dipanggil server-to-server oleh Laravel, sehingga CORS lintas-origin tidak diizinkan
+app.use(cors({ origin: false }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -413,7 +418,7 @@ function formatSessionData(session) {
 }
 
 // 1. Root / Health check & Default Session Status (Backward Compatible)
-app.get('/status', (req, res) => {
+app.get('/status', authenticateApiKey, (req, res) => {
     const defaultSession = getOrCreateSession('default');
     const rawId = defaultSession.sock?.user?.id || '';
     const botPhone = rawId ? rawId.split(':')[0] : (defaultSession.phone || null);
@@ -482,7 +487,7 @@ app.get('/sessions', authenticateApiKey, (req, res) => {
 });
 
 // 3. Get Specific Session Status (e.g. GET /session/sijuna/status)
-app.get('/session/:sessionId/status', (req, res) => {
+app.get('/session/:sessionId/status', authenticateApiKey, (req, res) => {
     const id = normalizeSessionId(req.params.sessionId);
     const session = getOrCreateSession(id);
     const isConnected = session.connectionState === 'open' && Boolean(session.phone);
@@ -569,17 +574,24 @@ async function executeLogoutSession(rawSessionId, res) {
     session.isManualLogoutRequested = true;
 
     try {
+        if (session.watchdogTimer) clearTimeout(session.watchdogTimer);
+        if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
+
         if (session.sock) {
+            // Lepas listener lebih dulu agar event 'close' dari logout() tidak menjadwalkan reconnect ganda
+            try {
+                session.sock.ev.removeAllListeners();
+            } catch (e) {}
             try {
                 await session.sock.logout();
             } catch (e) {}
             try {
-                session.sock.ev.removeAllListeners();
                 session.sock.end();
             } catch (e) {}
         }
 
         session.sock = null;
+        session.isConnecting = false;
         session.connectionState = 'close';
         session.lastQr = null;
         session.lastQrImage = null;
@@ -588,7 +600,7 @@ async function executeLogoutSession(rawSessionId, res) {
 
         cleanSessionAuth(id);
 
-        setTimeout(() => {
+        session.reconnectTimer = setTimeout(() => {
             connectSession(id);
         }, 1500);
 
@@ -618,16 +630,21 @@ async function executeDisconnectSession(rawSessionId, res) {
         if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
 
         if (session.sock) {
+            // Lepas listener lebih dulu agar event 'close' dari logout() tidak menjadwalkan reconnect otomatis
+            try {
+                session.sock.ev.removeAllListeners();
+            } catch (e) {}
             try {
                 await session.sock.logout();
             } catch (e) {
                 console.log(`[WhatsApp Bot (${id})] Info during sock.logout:`, e.message);
             }
             try {
-                session.sock.ev.removeAllListeners();
                 session.sock.end();
             } catch (e) {}
         }
+        if (session.watchdogTimer) clearTimeout(session.watchdogTimer);
+        if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
 
         session.sock = null;
         session.connectionState = 'close';
@@ -702,6 +719,9 @@ app.delete('/session/:sessionId', authenticateApiKey, (req, res) => {
 
     if (sessions.has(id)) {
         const session = sessions.get(id);
+        session.isBotEnabled = false;
+        if (session.watchdogTimer) clearTimeout(session.watchdogTimer);
+        if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
         if (session.sock) {
             try {
                 session.sock.ev.removeAllListeners();

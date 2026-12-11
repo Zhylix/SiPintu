@@ -52,7 +52,7 @@ class AdminSettingController extends Controller
     public function updateLogo(Request $request): RedirectResponse
     {
         $request->validate([
-            'logo' => ['required', 'image', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
+            'logo' => ['required', 'image:allow_svg', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
         ], [
             'logo.required' => 'Pilih berkas gambar logo terlebih dahulu.',
             'logo.image' => 'Berkas logo harus berupa gambar.',
@@ -106,7 +106,7 @@ class AdminSettingController extends Controller
     public function updateIcon(Request $request): RedirectResponse
     {
         $request->validate([
-            'icon' => ['required', 'image', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
+            'icon' => ['required', 'image:allow_svg', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
         ], [
             'icon.required' => 'Pilih berkas gambar icon terlebih dahulu.',
             'icon.image' => 'Berkas icon harus berupa gambar.',
@@ -156,7 +156,7 @@ class AdminSettingController extends Controller
     public function updateLoginBg(Request $request): RedirectResponse
     {
         $request->validate([
-            'login_bg' => ['required', 'image', 'mimes:jpeg,png,jpg,webp,svg', 'max:5120'],
+            'login_bg' => ['required', 'image:allow_svg', 'mimes:jpeg,png,jpg,webp,svg', 'max:5120'],
         ], [
             'login_bg.required' => 'Pilih berkas gambar background login terlebih dahulu.',
             'login_bg.image' => 'Berkas background harus berupa gambar.',

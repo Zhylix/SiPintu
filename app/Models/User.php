@@ -22,6 +22,7 @@ class User extends Authenticatable
         'external_id',
         'name',
         'email',
+        'email_verified_at',
         'username',
         'password',
         'role',
@@ -38,6 +39,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected $appends = [
@@ -174,6 +177,19 @@ class User extends Authenticatable
             $this->roles()->pluck('roles.name')->toArray(),
             [$this->role]
         ));
+
+        // Samakan dengan getAccessibleApplicationsQuery(): alias role & alumni -> student
+        $aliases = [
+            'student' => ['siswa'], 'siswa' => ['student'],
+            'teacher' => ['guru'], 'guru' => ['teacher'],
+            'dudi' => ['mitra'], 'mitra' => ['dudi'],
+            'alumni' => ['student', 'siswa'],
+        ];
+        foreach ($userRoleSlugs as $slug) {
+            foreach ($aliases[strtolower((string) $slug)] ?? [] as $alias) {
+                $userRoleSlugs[] = $alias;
+            }
+        }
 
         return ! empty(array_intersect($allowedRoleSlugs, $userRoleSlugs));
     }

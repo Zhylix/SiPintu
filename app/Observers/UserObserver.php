@@ -72,6 +72,10 @@ class UserObserver
 
         $previous = [];
         foreach ($intersect as $field) {
+            // Hash password lama tidak boleh ikut dikirim ke aplikasi downstream
+            if ($field === 'password') {
+                continue;
+            }
             $previous[$field] = $user->getOriginal($field);
         }
 

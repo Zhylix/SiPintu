@@ -62,7 +62,7 @@ class ApiIdentityController extends Controller
             'tahun_lulus' => $user->isAlumni() ? $user->tahun_lulus : null,
             'created_at' => $user->created_at?->toIso8601String(),
             'updated_at' => $user->updated_at?->toIso8601String(),
-        ], $passwordSyncService->getPasswordPayload($user));
+        ], $passwordSyncService->getPasswordPayload($user, $request->attributes->get('oauth_application')));
 
         return response()->json($response);
     }
@@ -130,7 +130,7 @@ class ApiIdentityController extends Controller
             ] : null,
             'created_at' => $user->created_at?->toIso8601String(),
             'updated_at' => $user->updated_at?->toIso8601String(),
-        ], $passwordSyncService->getPasswordPayload($user)));
+        ], $passwordSyncService->getPasswordPayload($user, $app)));
     }
 
     /**
@@ -170,8 +170,9 @@ class ApiIdentityController extends Controller
 
         $identifier = $request->input('email') ?: $request->input('external_id') ?: $request->input('user_id');
         if ($identifier) {
-            // Only authenticated client applications with secret can look up arbitrary other users
-            if (! $app) {
+            // Hanya aplikasi downstream (X-Client-ID/X-Client-Secret) yang boleh mencari pengguna lain.
+            // Bearer token milik pengguna biasa TIDAK boleh melakukan lookup ini.
+            if (! $app || ! $request->attributes->get('oauth_client_auth')) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Hanya aplikasi downstream terdaftar yang dapat memverifikasi sinkronisasi akun pengguna lain.',
@@ -184,9 +185,14 @@ class ApiIdentityController extends Controller
                 ->when(ctype_digit((string) $identifier), fn ($q) => $q->orWhere('id', (int) $identifier))
                 ->first();
 
-            if ($targetUser) {
-                $user = $targetUser;
+            if (! $targetUser) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Pengguna tidak ditemukan.',
+                ], 404);
             }
+
+            $user = $targetUser;
         }
 
         if (! $user) {
@@ -203,7 +209,7 @@ class ApiIdentityController extends Controller
             'external_id' => $user->external_id,
             'role' => $user->role,
             'updated_at' => $user->updated_at?->toIso8601String(),
-        ], $passwordSyncService->getPasswordPayload($user)));
+        ], $passwordSyncService->getPasswordPayload($user, $app)));
     }
 
     protected function formatStudentOutput(User $user): array
@@ -806,7 +812,8 @@ class ApiIdentityController extends Controller
 
         // Support prefix email lookup for NIS (e.g. 12345@smkn1bangsri.sch.id)
         if (! $user && ! str_contains($identity, '@')) {
-            $user = User::where('email', 'like', $identity.'@%')->first();
+            $escapedIdentity = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $identity);
+            $user = User::where('email', 'like', $escapedIdentity.'@%')->first();
         }
 
         if (! $user) {
@@ -888,9 +895,9 @@ class ApiIdentityController extends Controller
                 'created_at' => $user->created_at?->toIso8601String(),
                 'updated_at' => $user->updated_at?->toIso8601String(),
             ],
-            'password' => $isAdmin ? null : $user->password,
-            'password_hash' => $isAdmin ? null : $user->password,
-            'password_sync_required' => ! $isAdmin,
+            'password' => ($isAdmin || ! $application->allow_password_sync) ? null : $user->password,
+            'password_hash' => ($isAdmin || ! $application->allow_password_sync) ? null : $user->password,
+            'password_sync_required' => ! $isAdmin && (bool) $application->allow_password_sync,
             'password_change_policy' => $isAdmin ? 'ADMIN_EXEMPT' : 'MUST_CHANGE_IN_SIPINTU_ONLY',
             'can_change_password_externally' => $isAdmin,
         ]);

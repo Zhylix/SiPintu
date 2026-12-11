@@ -165,6 +165,10 @@ class AdminUserController extends Controller
             return back()->with('error', 'Anda tidak dapat mengubah role Anda sendiri dari Administrator.');
         }
 
+        if (auth()->id() === $user->id && isset($validated['status']) && $validated['status'] !== 'active') {
+            return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        }
+
         $updateData = [
             'name' => $validated['name'],
             'email' => $validated['email'],
@@ -206,7 +210,11 @@ class AdminUserController extends Controller
 
     public function destroy(User $user): RedirectResponse
     {
-        if ($user->isAdmin() && User::where('role', 'admin')->count() <= 1) {
+        if (auth()->id() === $user->id) {
+            return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        if ($user->isAdmin() && User::where('role', 'admin')->where('status', 'active')->count() <= 1) {
             return back()->with('error', 'Tidak dapat menghapus satu-satunya administrator sistem.');
         }
 

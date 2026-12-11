@@ -44,6 +44,11 @@ class SyncSijunaStudentsJob implements ShouldQueue
             $studentsData = $sijunaApi->getStudents();
             $alumniData = $sijunaApi->getAlumni();
 
+            // Jangan pernah menulis data mock ke database jika API SIJUNA sedang tidak tersedia
+            if ($sijunaApi->usedStudentFallback() || $sijunaApi->usedAlumniFallback()) {
+                throw new \RuntimeException('API SIJUNA tidak tersedia / mengembalikan data kosong. Sinkronisasi dibatalkan agar data mock tidak masuk ke database.');
+            }
+
             // Tandai item alumni agar konsisten teridentifikasi sebagai alumni
             foreach ($alumniData as &$alumniItem) {
                 $alumniItem['graduated'] = true;
@@ -286,7 +291,7 @@ class SyncSijunaStudentsJob implements ShouldQueue
             $this->summary = $summary;
 
             return $summary;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             $summary = [
                 'sync_type' => 'sijuna_students',
                 'status' => 'failed',

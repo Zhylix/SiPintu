@@ -37,7 +37,7 @@ class ExternalAppDemoController extends Controller
         $state = Str::random(16);
         session()->put("demo_state_{$appSlug}", $state);
 
-        $callbackUrl = $app->redirect_uri ?: route('demo.callback', ['appSlug' => $appSlug]);
+        $callbackUrl = trim(explode(',', (string) $app->redirect_uri)[0]) ?: route('demo.callback', ['appSlug' => $appSlug]);
 
         $gatewayAuthorizeUrl = route('oauth.authorize', [
             'client_id' => $app->client_id,
@@ -71,9 +71,20 @@ class ExternalAppDemoController extends Controller
             ]);
         }
 
+        // Validasi parameter state (anti login-CSRF) terhadap state yang disimpan saat loginRedirect()
+        $expectedState = session()->pull("demo_state_{$appSlug}");
+        if (! $expectedState || ! is_string($state) || ! hash_equals((string) $expectedState, $state)) {
+            return view('demo.external_app', [
+                'appSlug' => $appSlug,
+                'app' => $app,
+                'localSession' => $localSession,
+                'error' => 'SSO Authentication Failed: parameter state tidak valid atau sudah kedaluwarsa.',
+            ]);
+        }
+
         // 1. Exchange authorization code for tokens via POST /oauth/token
         try {
-            $callbackUrl = $app->redirect_uri ?: route('demo.callback', ['appSlug' => $appSlug]);
+            $callbackUrl = trim(explode(',', (string) $app->redirect_uri)[0]) ?: route('demo.callback', ['appSlug' => $appSlug]);
 
             $tokenResponse = Http::post(route('oauth.token'), [
                 'grant_type' => 'authorization_code',
@@ -188,7 +199,10 @@ class ExternalAppDemoController extends Controller
         if ($signature && $app->client_secret) {
             $expected = hash_hmac('sha256', $request->getContent(), $app->client_secret);
             if (! hash_equals($expected, $signature)) {
-                // If secrets don't match, still log or allow demo flexibility if in local dev
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Invalid webhook signature.',
+                ], 401);
             }
         }
 

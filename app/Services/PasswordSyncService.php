@@ -11,8 +11,17 @@ class PasswordSyncService
      * Generate standard password sync payload for a user.
      * Admin users are exempt (KEC ADMIN).
      */
-    public function getPasswordPayload(User $user): array
+    public function getPasswordPayload(User $user, ?\App\Models\Application $application = null): array
     {
+        // Aplikasi downstream tanpa izin sinkron password tidak boleh menerima hash password
+        if ($application && ! $application->allow_password_sync) {
+            return [
+                'password_sync_required' => false,
+                'password_change_policy' => 'EXTERNAL_PASSWORD_SYNC_DISABLED',
+                'can_change_password_externally' => false,
+            ];
+        }
+
         if ($user->isAdmin()) {
             return [
                 'password_sync_required' => false,

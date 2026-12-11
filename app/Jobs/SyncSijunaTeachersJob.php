@@ -40,6 +40,11 @@ class SyncSijunaTeachersJob implements ShouldQueue
 
         try {
             $teachersData = $sijunaApi->getTeachers();
+
+            // Jangan pernah menulis data mock ke database jika API SIJUNA sedang tidak tersedia
+            if ($sijunaApi->usedTeacherFallback()) {
+                throw new \RuntimeException('API SIJUNA tidak tersedia / mengembalikan data kosong. Sinkronisasi dibatalkan agar data mock tidak masuk ke database.');
+            }
             $processedCount = 0;
             $teachersCount = 0;
             $skipped = [];
@@ -174,7 +179,7 @@ class SyncSijunaTeachersJob implements ShouldQueue
             $this->summary = $summary;
 
             return $summary;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             $summary = [
                 'sync_type' => 'sijuna_teachers',
                 'status' => 'failed',

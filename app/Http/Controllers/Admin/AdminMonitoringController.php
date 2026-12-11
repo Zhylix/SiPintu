@@ -284,9 +284,15 @@ class AdminMonitoringController extends Controller
         $duration = (int) ($validated['duration_hours'] ?? 0);
         $expiresAt = $duration > 0 ? now()->addHours($duration) : null;
 
+        // Cegah admin mengunci dirinya sendiri / loopback
+        if ($validated['ip_address'] === $request->ip() || in_array($validated['ip_address'], ['127.0.0.1', '::1'], true)) {
+            return back()->withErrors(['ip_address' => 'Anda tidak dapat memblokir IP Anda sendiri atau alamat loopback.']);
+        }
+
         BlockedIp::updateOrCreate(
             ['ip_address' => $validated['ip_address']],
             [
+                'blocked_by' => auth()->id(),
                 'reason' => 'Diblokir manual oleh Admin ('.auth()->user()->name.'): '.$validated['reason'],
                 'expires_at' => $expiresAt,
                 'is_active' => true,
