@@ -15,10 +15,15 @@
         {{ $message ?? ($exception->getMessage() ?: 'Anda tidak memiliki hak akses ke halaman ini atau IP Anda diblokir sementara.') }}
     </div>
 
-    <div class="pt-2">
+    <div class="pt-2 space-y-2">
         <a href="{{ url('/') }}" class="inline-block w-full py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold rounded-xl transition-all text-xs shadow-md shadow-emerald-700/20">
             &larr; Kembali ke Beranda
         </a>
+        @guest
+            <a href="{{ route('login') }}" class="inline-block w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all text-xs border border-slate-200">
+                Masuk sebagai Administrator
+            </a>
+        @endguest
     </div>
 </div>
 @endsection

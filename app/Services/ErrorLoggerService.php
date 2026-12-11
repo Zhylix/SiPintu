@@ -256,12 +256,10 @@ class ErrorLoggerService
     {
         $cacheKey = "error_notif_sent_{$fingerprint}";
 
-        // Flood control: Send notification at most once per 15 minutes for the exact same error
-        if (Cache::has($cacheKey)) {
+        // Flood control atomik: kirim notifikasi maksimal sekali per 15 menit untuk error yang sama
+        if (! Cache::add($cacheKey, true, now()->addMinutes(15))) {
             return;
         }
-
-        Cache::put($cacheKey, true, now()->addMinutes(15));
 
         try {
             $admins = User::where('role', 'admin')->get();
@@ -297,14 +295,16 @@ class ErrorLoggerService
                     ."Silakan periksa detail dan lakukan perbaikan melalui Admin Panel SiPintu:\n"
                     .url("/admin/error-logs/{$errorLog->id}");
 
+                $adminPhones = [];
                 foreach ($admins as $admin) {
                     if ($admin->wa_notify && ! empty($admin->phone) && $whatsAppService->isValidPhoneNumber($admin->phone)) {
-                        try {
-                            $whatsAppService->sendMessage($admin->phone, $waMessage);
-                        } catch (Throwable $we) {
-                            Log::warning('[ErrorLoggerService] Gagal mengirim WhatsApp error alert: '.$we->getMessage());
-                        }
+                        $adminPhones[] = $admin->phone;
                     }
+                }
+
+                // Kirim alert WhatsApp via queue agar exception handler 500 tidak menahan worker web (15 detik x jumlah admin)
+                if (! empty($adminPhones)) {
+                    \App\Jobs\SendAdminErrorAlertWhatsAppJob::dispatch($adminPhones, $waMessage);
                 }
             }
         } catch (Throwable $e) {

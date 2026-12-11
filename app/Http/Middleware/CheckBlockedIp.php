@@ -29,6 +29,12 @@ class CheckBlockedIp
             return $next($request);
         }
 
+        // 2b. Allow login route through so unauthenticated Administrators can still sign in from a blocked/timed-out IP.
+        // Non-admin and invalid login attempts are still rejected by AuthController::login().
+        if ($request->is('login')) {
+            return $next($request);
+        }
+
         // 3. Bypass already authenticated administrator
         if (Auth::check() && (Auth::user()->isAdmin() || Auth::user()->hasPermission('access-admin'))) {
             return $next($request);

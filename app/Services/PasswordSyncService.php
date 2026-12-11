@@ -56,7 +56,7 @@ class PasswordSyncService
             return app(UserDataSyncService::class)->broadcastUserUpdate($user, ['password']);
         }
 
-        SendDownstreamUserSyncWebhookJob::dispatch($user, ['password'])->afterResponse();
+        SendDownstreamUserSyncWebhookJob::dispatch($user, ['password'])->afterCommit();
 
         return [
             'status' => 'queued',

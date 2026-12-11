@@ -425,7 +425,7 @@ class OAuthController extends Controller
             }
 
             if (! $user || ! Hash::check($rawPassword, $user->password)) {
-                $securityService->recordFailedLogin($clientIp, $identity, $user?->id);
+                $securityService->recordFailedLogin($clientIp, $identity, $user?->id, skipIpTimeout: true);
 
                 AuditLogger::log('token_password_grant_failed', [
                     'client_id' => $clientId,

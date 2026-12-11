@@ -50,7 +50,7 @@ class UserObserver
         if (app()->runningInConsole()) {
             SendDownstreamUserSyncWebhookJob::dispatchSync($user, $intersect, [], true);
         } else {
-            SendDownstreamUserSyncWebhookJob::dispatch($user, $intersect, [], true)->afterResponse();
+            SendDownstreamUserSyncWebhookJob::dispatch($user, $intersect, [], true)->afterCommit();
         }
     }
 
@@ -82,7 +82,7 @@ class UserObserver
         if (app()->runningInConsole()) {
             SendDownstreamUserSyncWebhookJob::dispatchSync($user, $intersect, $previous);
         } else {
-            SendDownstreamUserSyncWebhookJob::dispatch($user, $intersect, $previous)->afterResponse();
+            SendDownstreamUserSyncWebhookJob::dispatch($user, $intersect, $previous)->afterCommit();
         }
     }
 

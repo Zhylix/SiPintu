@@ -817,7 +817,7 @@ class ApiIdentityController extends Controller
         }
 
         if (! $user) {
-            $securityService->recordFailedLogin($clientIp, $identity, null);
+            $securityService->recordFailedLogin($clientIp, $identity, null, skipIpTimeout: true);
 
             return response()->json([
                 'valid' => false,
@@ -835,7 +835,7 @@ class ApiIdentityController extends Controller
         }
 
         if (! Hash::check($password, $user->password)) {
-            $securityService->recordFailedLogin($clientIp, $identity, $user->id);
+            $securityService->recordFailedLogin($clientIp, $identity, $user->id, skipIpTimeout: true);
 
             AuditLogger::log('api_verify_credentials_failed', [
                 'client_id' => $clientId,

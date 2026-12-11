@@ -80,9 +80,9 @@ class SecurityService
         }
 
         // 2. Temporary 15-minute timeout for 15 failures in 3 minutes (in cache, no DB blocking)
-        if (Cache::has("security:ip_timeout:{$ip}")) {
+        if ($this->isAccountSuspensionEnabled() && Cache::has("security:ip_timeout:{$ip}")) {
             $timeoutExpiry = $this->parseCachedExpiry(Cache::get("security:ip_timeout:{$ip}"));
-            if ($timeoutExpiry && $timeoutExpiry->isPast()) {
+            if (! $timeoutExpiry || $timeoutExpiry->isPast()) {
                 Cache::forget("security:ip_timeout:{$ip}");
 
                 return false;
@@ -116,24 +116,28 @@ class SecurityService
             return $activeBlock;
         }
 
-        $timeoutExpiryRaw = Cache::get("security:ip_timeout:{$ip}");
-        $timeoutExpiry = $this->parseCachedExpiry($timeoutExpiryRaw);
-        if ($timeoutExpiry) {
-            if ($timeoutExpiry->isPast()) {
-                Cache::forget("security:ip_timeout:{$ip}");
-
-                return null;
-            }
-
-            return new BlockedIp([
-                'ip_address' => $ip,
-                'reason' => 'Time out 15 menit karena terdeteksi 15 kali percobaan login gagal dalam 3 menit.',
-                'expires_at' => $timeoutExpiry,
-                'is_active' => true,
-            ]);
+        if (! $this->isAccountSuspensionEnabled()) {
+            return null;
         }
 
-        return null;
+        $timeoutExpiryRaw = Cache::get("security:ip_timeout:{$ip}");
+        if (empty($timeoutExpiryRaw)) {
+            return null;
+        }
+
+        $timeoutExpiry = $this->parseCachedExpiry($timeoutExpiryRaw);
+        if (! $timeoutExpiry || $timeoutExpiry->isPast()) {
+            Cache::forget("security:ip_timeout:{$ip}");
+
+            return null;
+        }
+
+        return new BlockedIp([
+            'ip_address' => $ip,
+            'reason' => 'Time out 15 menit karena terdeteksi 15 kali percobaan login gagal dalam 3 menit.',
+            'expires_at' => $timeoutExpiry,
+            'is_active' => true,
+        ]);
     }
 
     /**
@@ -174,7 +178,7 @@ class SecurityService
 
         if (Cache::has($cacheKey)) {
             $lockExpiry = $this->parseCachedExpiry(Cache::get($cacheKey));
-            if ($lockExpiry && $lockExpiry->isPast()) {
+            if (! $lockExpiry || $lockExpiry->isPast()) {
                 Cache::forget($cacheKey);
 
                 return false;
@@ -210,9 +214,9 @@ class SecurityService
 
     /**
      * Record a failed login attempt for an IP and identifier.
-     * Enforces temporary 15-minute timeout for 15 failed attempts within 3 minutes (No permanent IP blocking).
+     * Enforces temporary 15-minute timeout for 15 failed attempts within a fixed 3-minute window (No permanent IP blocking).
      */
-    public function recordFailedLogin(?string $ip, ?string $identifier, ?int $userId = null): int
+    public function recordFailedLogin(?string $ip, ?string $identifier, ?int $userId = null, bool $skipIpTimeout = false): int
     {
         $ip = $ip ?: (request()->ip() ?: '127.0.0.1');
         $identifierKey = strtolower(trim((string) $identifier));
@@ -221,27 +225,29 @@ class SecurityService
         $windowMinutes = (int) config('auth.security.window_minutes', self::WINDOW_MINUTES);
         $timeoutMinutes = (int) config('auth.security.timeout_minutes', self::TIMEOUT_MINUTES);
         $maxIpAttempts = (int) config('auth.security.max_ip_attempts', self::MAX_IP_ATTEMPTS);
+        $suspensionEnabled = $this->isAccountSuspensionEnabled();
 
-        // 1. Track cumulative failures for this IP within 3 minutes
+        // 1. Track cumulative failures for this IP within a fixed 3-minute window (skip for server-to-server calls)
         $ipCacheKey = "security:failed_login_count:{$ip}";
-        $ipAttempts = (int) Cache::get($ipCacheKey, 0) + 1;
-        Cache::put($ipCacheKey, $ipAttempts, now()->addMinutes($windowMinutes));
+        $ipAttempts = 0;
+        if (! $skipIpTimeout) {
+            $ipAttempts = $this->incrementFixedWindowCounter($ipCacheKey, $windowMinutes);
+        }
 
-        // 2. Track failures specifically for this target account on this IP within 3 minutes
+        // 2. Track failures specifically for this target account on this IP within a fixed 3-minute window
         $accountCacheKey = 'security:failed_login_account:'.md5($identifierKey.'|'.$ip);
-        $accountAttempts = (int) Cache::get($accountCacheKey, 0) + 1;
-        Cache::put($accountCacheKey, $accountAttempts, now()->addMinutes($windowMinutes));
+        $accountAttempts = $this->incrementFixedWindowCounter($accountCacheKey, $windowMinutes);
 
         $isAccountLocked = false;
-        if ($this->isAccountSuspensionEnabled() && ! empty($identifierKey) && $accountAttempts >= $maxAttempts) {
+        if ($suspensionEnabled && ! empty($identifierKey) && $accountAttempts >= $maxAttempts) {
             $lockExpiry = now()->addMinutes($timeoutMinutes);
             Cache::put('security:account_locked:'.md5($identifierKey.'|'.$ip), $lockExpiry->toIso8601String(), $lockExpiry);
             Cache::forget($accountCacheKey);
             $isAccountLocked = true;
         }
 
-        $isIpThresholdReached = $ipAttempts >= $maxIpAttempts;
-        $shouldTimeoutIp = $isIpThresholdReached && ! $this->isWhitelistedIp($ip);
+        $isIpThresholdReached = ! $skipIpTimeout && $ipAttempts >= $maxIpAttempts;
+        $shouldTimeoutIp = $suspensionEnabled && $isIpThresholdReached && ! $this->isWhitelistedIp($ip);
 
         if ($shouldTimeoutIp) {
             $ipTimeoutExpiry = now()->addMinutes($timeoutMinutes);
@@ -264,10 +270,34 @@ class SecurityService
                 'timeout_minutes' => $timeoutMinutes,
                 'account_timed_out' => $isAccountLocked,
                 'ip_timed_out' => $shouldTimeoutIp,
+                'skip_ip_timeout' => $skipIpTimeout,
             ],
         ]);
 
         return $accountAttempts;
+    }
+
+    /**
+     * Increment a fixed-window counter in cache without extending the window expiry on subsequent failures.
+     */
+    protected function incrementFixedWindowCounter(string $cacheKey, int $windowMinutes): int
+    {
+        $cached = Cache::get($cacheKey);
+        $windowEndsAt = is_array($cached) ? $this->parseCachedExpiry($cached['window_ends_at'] ?? null) : null;
+
+        if (! is_array($cached) || ! $windowEndsAt || $windowEndsAt->isPast()) {
+            $windowEndsAt = now()->addMinutes($windowMinutes);
+            $count = 1;
+        } else {
+            $count = (int) ($cached['count'] ?? 0) + 1;
+        }
+
+        Cache::put($cacheKey, [
+            'count' => $count,
+            'window_ends_at' => $windowEndsAt->toIso8601String(),
+        ], $windowEndsAt);
+
+        return $count;
     }
 
     /**
@@ -292,10 +322,27 @@ class SecurityService
             }
 
             // Decrement IP failure count on legitimate login so school networks stay healthy
-            $windowMinutes = (int) config('auth.security.window_minutes', self::WINDOW_MINUTES);
-            $ipAttempts = (int) Cache::get("security:failed_login_count:{$ip}", 0);
-            if ($ipAttempts > 0) {
-                Cache::put("security:failed_login_count:{$ip}", max(0, $ipAttempts - 1), now()->addMinutes($windowMinutes));
+            $ipCacheKey = "security:failed_login_count:{$ip}";
+            $cachedIpData = Cache::get($ipCacheKey);
+            if (is_array($cachedIpData)) {
+                $windowEndsAt = $this->parseCachedExpiry($cachedIpData['window_ends_at'] ?? null);
+                $ipAttempts = (int) ($cachedIpData['count'] ?? 0);
+                if (! $windowEndsAt || $windowEndsAt->isPast() || $ipAttempts <= 1) {
+                    Cache::forget($ipCacheKey);
+                } else {
+                    Cache::put($ipCacheKey, [
+                        'count' => $ipAttempts - 1,
+                        'window_ends_at' => $windowEndsAt->toIso8601String(),
+                    ], $windowEndsAt);
+                }
+            } elseif (is_numeric($cachedIpData)) {
+                $ipAttempts = (int) $cachedIpData;
+                if ($ipAttempts <= 1) {
+                    Cache::forget($ipCacheKey);
+                } else {
+                    $windowMinutes = (int) config('auth.security.window_minutes', self::WINDOW_MINUTES);
+                    Cache::put($ipCacheKey, $ipAttempts - 1, now()->addMinutes($windowMinutes));
+                }
             }
         }
 

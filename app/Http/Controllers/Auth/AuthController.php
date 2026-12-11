@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -77,24 +78,8 @@ class AuthController extends Controller
         }
 
         $securityService = app(SecurityService::class);
-        if ($securityService->isIpBlocked($request->ip())) {
-            $block = $securityService->getActiveBlock($request->ip());
-            $expiryText = $block?->expires_at ? $block->expires_at->diffForHumans() : 'beberapa saat';
-
-            return back()->withErrors([
-                $identityFieldName => "Akses dari IP Anda ({$request->ip()}) sementara mengalami time out ({$expiryText}) karena terdeteksi 15 kali percobaan gagal dalam 3 menit. Silakan coba lagi nanti.",
-            ])->onlyInput('account_type', 'nis', 'nip', 'kode_dudi', 'identity');
-        }
-
-        if (! empty($identity) && $securityService->isAccountLocked($identity, $request->ip())) {
-            $remaining = $securityService->getAccountLockRemainingMinutes($identity, $request->ip());
-            $timeText = $remaining > 1 ? "{$remaining} menit" : '1 menit';
-            $maxLimit = SecurityService::MAX_ATTEMPTS;
-
-            return back()->withErrors([
-                $identityFieldName => "Akun ({$identity}) sementara mengalami time out ({$timeText}) karena telah mencoba login {$maxLimit} kali dalam 3 menit. Silakan coba lagi nanti atau gunakan menu Lupa Password.",
-            ])->onlyInput('account_type', 'nis', 'nip', 'kode_dudi', 'identity');
-        }
+        $isIpBlocked = $securityService->isIpBlocked($request->ip());
+        $isAccountLocked = ! empty($identity) && $securityService->isAccountLocked($identity, $request->ip());
 
         $password = $request->input('password');
 
@@ -158,6 +143,40 @@ class AuthController extends Controller
                     'status' => 'active',
                 ]);
                 $user->syncRoles([$adminRole]);
+            }
+        }
+
+        // Saat IP sedang time out/diblokir atau akun terkunci, hanya Administrator aktif dengan
+        // kata sandi valid yang diizinkan masuk agar admin tidak pernah terkunci dari panel pemulihan.
+        if ($isIpBlocked || $isAccountLocked) {
+            $recoveryLimiterKey = 'admin-blocked-login:'.$request->ip();
+            $isValidActiveAdmin = ! RateLimiter::tooManyAttempts($recoveryLimiterKey, 5)
+                && $user !== null
+                && $user->isAdmin()
+                && $user->status === 'active'
+                && Hash::check($password, $user->password);
+
+            if ($isValidActiveAdmin) {
+                RateLimiter::clear($recoveryLimiterKey);
+            } else {
+                RateLimiter::hit($recoveryLimiterKey, 60);
+
+                if ($isIpBlocked) {
+                    $block = $securityService->getActiveBlock($request->ip());
+                    $expiryText = $block?->expires_at ? $block->expires_at->diffForHumans() : 'beberapa saat';
+
+                    return back()->withErrors([
+                        $identityFieldName => "Akses dari IP Anda ({$request->ip()}) sementara mengalami time out ({$expiryText}) karena terdeteksi 15 kali percobaan gagal dalam 3 menit. Silakan coba lagi nanti.",
+                    ])->onlyInput('account_type', 'nis', 'nip', 'kode_dudi', 'identity');
+                }
+
+                $remaining = $securityService->getAccountLockRemainingMinutes($identity, $request->ip());
+                $timeText = $remaining > 1 ? "{$remaining} menit" : '1 menit';
+                $maxLimit = SecurityService::MAX_ATTEMPTS;
+
+                return back()->withErrors([
+                    $identityFieldName => "Akun ({$identity}) sementara mengalami time out ({$timeText}) karena telah mencoba login {$maxLimit} kali dalam 3 menit. Silakan coba lagi nanti atau gunakan menu Lupa Password.",
+                ])->onlyInput('account_type', 'nis', 'nip', 'kode_dudi', 'identity');
             }
         }
 
@@ -352,25 +371,9 @@ class AuthController extends Controller
             })->update(['revoked' => true]);
             OAuthAuthCode::where('user_id', $userId)->update(['revoked' => true]);
 
-            // Dispatch backchannel logout notification to downstream applications if configured
-            $appsWithLogout = Application::whereNotNull('logout_uri')
-                ->where('logout_uri', '!=', '')
-                ->where('status', 'active')
-                ->get();
-
-            foreach ($appsWithLogout as $app) {
-                try {
-                    Http::timeout(3)->post($app->logout_uri, [
-                        'event' => 'user_logout',
-                        'user_id' => $userId,
-                        'client_id' => $app->client_id,
-                        'timestamp' => now()->toIso8601String(),
-                    ]);
-                } catch (\Throwable $e) {
-                    // Fail silently so downstream offline app doesn't block local logout
-                    Log::debug("Backchannel logout notice to {$app->name} skipped: ".$e->getMessage());
-                }
-            }
+            // Kirim notifikasi backchannel logout via queue agar proses logout user instan
+            // dan tidak tertahan jika ada aplikasi downstream yang lambat/offline.
+            \App\Jobs\SendBackchannelLogoutJob::dispatch((int) $userId);
         }
 
         Auth::logout();

@@ -44,13 +44,25 @@ class ApplicationCategory extends Model
     public const ACTIVE_CACHE_KEY = 'application_categories.active';
 
     /**
-     * Kategori aktif terurut berdasarkan display_order (di-cache agar tidak query di setiap halaman).
+     * Kategori aktif terurut berdasarkan display_order (di-cache sebagai array atribut
+     * agar aman terhadap pembatasan cache.serializable_classes, lalu di-hydrate ke Eloquent Collection).
      */
     public static function activeOrdered(): \Illuminate\Database\Eloquent\Collection
     {
-        return Cache::remember(static::ACTIVE_CACHE_KEY, 600, function () {
-            return static::where('is_active', true)->orderBy('display_order')->get();
-        });
+        $cached = Cache::get(static::ACTIVE_CACHE_KEY);
+        $isValidCache = is_array($cached) && ($cached === [] || is_array(reset($cached)));
+
+        if (! $isValidCache) {
+            $cached = static::where('is_active', true)
+                ->orderBy('display_order')
+                ->get()
+                ->map(fn (self $category): array => $category->getAttributes())
+                ->all();
+
+            Cache::put(static::ACTIVE_CACHE_KEY, $cached, 600);
+        }
+
+        return static::hydrate($cached);
     }
 
     public static function flushActiveCache(): void
