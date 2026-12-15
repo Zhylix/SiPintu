@@ -136,6 +136,9 @@
                     <svg x-show="showPassword" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" x-cloak><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858-5.908a10.025 10.025 0 013.98-1.063c4.478 0 8.268 2.943 9.542 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21M3 3l18 18"></path></svg>
                 </button>
             </div>
+            <p x-show="accountType === 'siswa'" class="mt-1.5 text-[11px] text-slate-500 font-medium">
+                Belum pernah ganti sandi? Gunakan tanggal lahir format <span class="font-bold text-slate-700">hari/bulan/tahun</span> (contoh: <span class="font-mono font-bold text-slate-700">12/11/2009</span>).
+            </p>
         </div>
 
         <div class="flex items-center justify-between text-xs text-slate-600">

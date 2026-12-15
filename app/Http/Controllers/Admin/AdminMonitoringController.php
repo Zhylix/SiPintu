@@ -38,7 +38,6 @@ class AdminMonitoringController extends Controller
         }
 
         // 3. Redis Cache Status
-        // Hanya ping Redis bila memang dipakai (cache/session/queue); menghindari timeout koneksi yang menahan halaman
         $usesRedis = in_array('redis', [
             config('cache.default'),
             config('session.driver'),

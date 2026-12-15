@@ -3,6 +3,8 @@
 @section('content')
 <div class="space-y-6 min-w-0 max-w-full" x-data="{ 
     openImportModal: false,
+    openBirthdatePasswordModal: false,
+    birthdateFormat: 'd/m/Y',
     openResetModal: false,
     selectedUser: null,
     resetType: 'default',
@@ -31,6 +33,10 @@
             <p class="text-xs text-slate-600 font-medium mt-1">Kelola data pengguna, hak akses, dan import massal data akun.</p>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
+            <button type="button" @click="openBirthdatePasswordModal = true" class="inline-flex items-center justify-center px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold rounded-xl transition-all shadow-xs cursor-pointer">
+                <svg class="w-4 h-4 mr-2 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                Password Tgl. Lahir (Excel/CSV)
+            </button>
             <button type="button" @click="openImportModal = true" class="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold rounded-xl transition-all shadow-xs cursor-pointer">
                 <svg class="w-4 h-4 mr-2 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                 Import Excel / CSV
@@ -41,6 +47,20 @@
             </a>
         </div>
     </div>
+
+    @if($errors->any())
+        <div class="p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs space-y-1.5 shadow-sm">
+            <div class="font-black flex items-center gap-1.5 text-rose-800">
+                <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Validasi Gagal — Proses Tidak Dijalankan:</span>
+            </div>
+            <ul class="list-disc list-inside space-y-0.5 text-rose-700 pl-1">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     @if(session('reset_password_success'))
         @php $resData = session('reset_password_success'); @endphp
@@ -100,6 +120,71 @@
                     </span>
                 @endif
             </div>
+        </div>
+    @endif
+
+    @if(session('birthdate_sync_result'))
+        @php $syncRes = session('birthdate_sync_result'); @endphp
+        <div class="p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border-2 border-emerald-400 text-emerald-950 rounded-2xl shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
+                <div class="flex items-center space-x-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    </div>
+                    <div>
+                        <h4 class="font-black text-sm text-emerald-950">Update Password dari Tanggal Lahir Selesai!</h4>
+                        <p class="text-xs text-emerald-800 font-medium">
+                            {{ $syncRes['message'] }}
+                        </p>
+                    </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-200 text-emerald-900 border border-emerald-300 shrink-0">
+                    Format: {{ $syncRes['date_format_label'] ?? 'DD/MM/YYYY' }} ({{ $syncRes['date_format_example'] ?? '12/11/2009' }})
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="p-3 bg-white rounded-xl border border-emerald-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Diperbarui</span>
+                    <span class="text-lg font-black text-emerald-700">{{ $syncRes['updated'] ?? 0 }}</span>
+                </div>
+                <div class="p-3 bg-white rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Sudah Sesuai</span>
+                    <span class="text-lg font-black text-slate-700">{{ $syncRes['already_matched'] ?? 0 }}</span>
+                </div>
+                <div class="p-3 bg-white rounded-xl border border-amber-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">Dilewati (Sandi Pribadi)</span>
+                    <span class="text-lg font-black text-amber-700">{{ $syncRes['skipped_custom'] ?? 0 }}</span>
+                </div>
+                <div class="p-3 bg-white rounded-xl border border-rose-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500 block">NIS Tidak Ditemukan</span>
+                    <span class="text-lg font-black text-rose-700">{{ $syncRes['not_found_total'] ?? count($syncRes['not_found'] ?? []) }}</span>
+                </div>
+            </div>
+
+            @if(!empty($syncRes['not_found']))
+                <div class="p-3.5 bg-white/90 border border-rose-200 rounded-xl text-xs space-y-1.5">
+                    <span class="font-black text-rose-800 block">Daftar NIS yang Belum Terdaftar di Database SiPintu:</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach($syncRes['not_found'] as $missing)
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-mono text-[11px] font-bold">
+                                {{ $missing['nis'] }}@if(!empty($missing['name']) && $missing['name'] !== '-') ({{ $missing['name'] }})@endif
+                            </span>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @if(!empty($syncRes['warnings']))
+                <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-1">
+                    <span class="font-black text-amber-800 block">Catatan / Baris Dilewati:</span>
+                    <ul class="list-disc list-inside text-amber-800 space-y-0.5 text-[11px]">
+                        @foreach($syncRes['warnings'] as $warn)
+                            <li>{{ $warn }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
         </div>
     @endif
 
@@ -585,6 +670,129 @@
                     <button type="submit" class="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-emerald-700/20 flex items-center gap-1.5">
                         <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
                         <span>Mulai Proses Import</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Update Password Massal dari Tanggal Lahir (CSV) -->
+    <div x-show="openBirthdatePasswordModal" 
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+         x-cloak>
+        <div @click.away="openBirthdatePasswordModal = false" 
+             x-show="openBirthdatePasswordModal"
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 translate-y-4 sm:scale-95"
+             x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+             x-transition:leave-end="opacity-0 translate-y-4 sm:scale-95"
+             class="bg-white rounded-3xl shadow-2xl max-w-xl w-full border border-slate-200 overflow-hidden relative">
+            
+            <!-- Modal Header -->
+            <div class="px-6 py-5 bg-gradient-to-r from-amber-700 via-amber-800 to-amber-900 text-white flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="p-2 bg-white/10 rounded-xl">
+                        <svg class="w-5 h-5 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-base">Update Password NIS dari Tanggal Lahir</h3>
+                        <p class="text-[11px] text-amber-100 font-medium">Cocokkan NIS dengan tanggal lahir dari file Excel (.xlsx) atau CSV sekolah secara otomatis</p>
+                    </div>
+                </div>
+                <button type="button" @click="openBirthdatePasswordModal = false" class="p-1 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <form action="{{ route('admin.users.sync-birthdate-passwords') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-5" onsubmit="this.querySelector('button[type=submit]').disabled = true; this.querySelector('button[type=submit] span').innerText = 'Memproses Password...';">
+                @csrf
+
+                <!-- Smart CSV Info & Mini Template -->
+                <div class="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
+                    <div class="space-y-0.5">
+                        <span class="text-xs font-black text-amber-950 block">Langsung unggah CSV data siswa sekolah!</span>
+                        <span class="text-[11px] text-amber-800 font-medium block">Cukup punya kolom <strong>NIS</strong> dan <strong>Tgl.Lahir</strong>. Baris judul Jurusan &amp; kolom lain otomatis diabaikan.</span>
+                    </div>
+                    <a href="{{ route('admin.users.birthdate-password-template') }}" class="px-3.5 py-2 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-extrabold transition-all shadow-2xs shrink-0 flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Contoh CSV</span>
+                    </a>
+                </div>
+
+                <!-- File Input -->
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-black text-slate-800">
+                        File Excel (.xlsx) atau CSV (.csv) Data Siswa <span class="text-rose-600">*</span>
+                    </label>
+                    <input type="file" name="file" required accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain"
+                           class="w-full text-xs text-slate-700 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-amber-700 file:text-white hover:file:bg-amber-800 file:cursor-pointer border border-slate-200 rounded-2xl p-2 bg-slate-50 focus:outline-none focus:border-amber-600">
+                    <p class="text-[10px] text-slate-500 font-medium">Mendukung file Excel (.xlsx, termasuk banyak sheet) maupun CSV (.csv) dengan pemisah koma/titik koma.</p>
+                </div>
+
+                <!-- Format Password Dropdown -->
+                <div class="space-y-1.5">
+                    <label for="birthdate_date_format" class="block text-xs font-black text-slate-800">
+                        Format Password dari Tanggal Lahir <span class="text-rose-600">*</span>
+                    </label>
+                    <select id="birthdate_date_format" name="date_format" x-model="birthdateFormat"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-600 focus:bg-white">
+                        <option value="d/m/Y" selected>DD/MM/YYYY (hari/bulan/tahun) — Contoh: 12/11/2009 (Disarankan)</option>
+                        <option value="dmY">DDMMYYYY — Contoh: 12112009</option>
+                        <option value="Ymd">YYYYMMDD — Contoh: 20091112</option>
+                        <option value="Y-m-d">YYYY-MM-DD — Contoh: 2009-11-12</option>
+                        <option value="d-m-Y">DD-MM-YYYY — Contoh: 12-11-2009</option>
+                    </select>
+                    <p class="text-[11px] text-slate-600 font-medium">
+                        Preview untuk tanggal lahir <span class="font-mono font-bold text-slate-800">2009-11-12</span> → Password:
+                        <span class="font-mono font-black text-amber-800 px-1.5 py-0.5 bg-amber-100 rounded-md"
+                              x-text="birthdateFormat === 'd/m/Y' ? '12/11/2009' : (birthdateFormat === 'dmY' ? '12112009' : (birthdateFormat === 'Ymd' ? '20091112' : (birthdateFormat === 'Y-m-d' ? '2009-11-12' : '12-11-2009')))"></span>
+                    </p>
+                </div>
+
+                <!-- Checkboxes Options -->
+                <div class="space-y-3 pt-2 border-t border-slate-100">
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" name="only_default_password" value="1" checked class="mt-0.5 rounded text-amber-700 focus:ring-amber-500 border-slate-300">
+                        <div>
+                            <span class="text-xs font-black text-slate-900 block">Hanya perbarui akun yang masih memakai password default (<code>password</code>)</span>
+                            <span class="text-[11px] text-slate-500 font-medium block">Melindungi siswa yang sudah mengganti kata sandi pribadinya agar tidak ikut ter-reset.</span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" name="force_change_password" value="1" checked class="mt-0.5 rounded text-amber-700 focus:ring-amber-500 border-slate-300">
+                        <div>
+                            <span class="text-xs font-black text-slate-900 block">Wajibkan Ganti Password saat Login Pertama</span>
+                            <span class="text-[11px] text-slate-500 font-medium block">Siswa akan diminta membuat kata sandi pribadi setelah berhasil login dengan tanggal lahir.</span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" name="sync_downstream" value="1" checked class="mt-0.5 rounded text-amber-700 focus:ring-amber-500 border-slate-300">
+                        <div>
+                            <span class="text-xs font-black text-slate-900 block">Sinkronkan Password ke Aplikasi Downstream (SSO)</span>
+                            <span class="text-[11px] text-slate-500 font-medium block">Menyiarkan pembaruan kata sandi ke aplikasi klien yang terhubung melalui antrean background.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Actions -->
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                    <button type="button" @click="openBirthdatePasswordModal = false" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 bg-amber-700 hover:bg-amber-800 text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-amber-700/20 flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                        <span>Proses Update Password</span>
                     </button>
                 </div>
             </form>

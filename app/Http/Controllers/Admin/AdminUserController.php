@@ -392,4 +392,54 @@ class AdminUserController extends Controller
 
         return back()->with('success', $result['message']);
     }
+
+    /**
+     * Download minimal CSV template for bulk student password update from birth dates.
+     */
+    public function downloadBirthdatePasswordTemplate(UserImportService $importService): Response
+    {
+        $csvContent = $importService->getBirthdatePasswordCsvTemplate();
+
+        return response($csvContent, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="template_password_tgl_lahir_sipintu.csv"',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    /**
+     * Bulk update existing student passwords based on NIS and birth date from uploaded CSV.
+     */
+    public function syncBirthdatePasswords(Request $request, UserImportService $importService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:10240'],
+            'date_format' => ['required', 'string', Rule::in(['d/m/Y', 'dmY', 'Ymd', 'Y-m-d', 'd-m-Y'])],
+            'only_default_password' => ['nullable', 'boolean'],
+            'force_change_password' => ['nullable', 'boolean'],
+            'sync_downstream' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Pilih file Excel (.xlsx) atau CSV yang berisi kolom NIS dan Tgl.Lahir.',
+            'file.extensions' => 'Format file harus berupa Excel (.xlsx) atau CSV (.csv / .txt).',
+            'file.max' => 'Ukuran file maksimal adalah 10 MB.',
+            'date_format.in' => 'Format tanggal lahir tidak valid.',
+        ]);
+
+        $result = $importService->syncPasswordsFromBirthdateCsv(
+            file: $request->file('file'),
+            dateFormat: $validated['date_format'],
+            onlyDefaultPassword: $request->boolean('only_default_password', false),
+            forcePasswordChange: $request->boolean('force_change_password', false),
+            syncDownstream: $request->boolean('sync_downstream', false),
+        );
+
+        if (! $result['success']) {
+            return back()
+                ->with('error', $result['message'])
+                ->with('import_warnings', $result['warnings'] ?? []);
+        }
+
+        return back()->with('birthdate_sync_result', $result);
+    }
 }
